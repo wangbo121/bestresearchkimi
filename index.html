@@ -1,0 +1,3001 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Easy Research with LLM tools</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --sidebar-width: 300px;
+            --doc-width: 720px;
+            --text: #1e293b;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            --primary: #4f46e5;
+            --primary-light: #818cf8;
+            --secondary: #06b6d4;
+            --bg-1: #f0f9ff;
+            --bg-2: #fefce8;
+            --bg-3: #f0fdf4;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            color: var(--text);
+            line-height: 1.6;
+            overflow-x: hidden;
+            background: #f8fafc;
+        }
+
+        .bg-animation {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%; z-index: -1;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            opacity: 0.03;
+        }
+
+        /* 顶部设置栏 */
+        .top-settings {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: white;
+            border-bottom: 1px solid var(--border);
+            padding: 0.5rem 1.5rem;
+            z-index: 1000;
+            box-shadow: var(--shadow);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+            height: 50px;
+        }
+
+        .top-settings-group {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .top-settings-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-light);
+            white-space: nowrap;
+        }
+
+        .top-settings-select {
+            padding: 0.4rem 1.5rem 0.4rem 0.5rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.8rem;
+            background: white;
+            cursor: pointer;
+            min-width: 140px;
+        }
+
+        .top-settings-input {
+            padding: 0.4rem 0.5rem;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.8rem;
+            width: 200px;
+        }
+
+        .test-btn {
+            padding: 0.4rem 0.875rem;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        /* 进度条样式 */
+        .progress-bar-container {
+            position: fixed;
+            top: 50px;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: #e2e8f0;
+            z-index: 999;
+            display: none;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary) 0%, var(--secondary) 100%);
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+
+        .progress-text {
+            position: absolute;
+            right: 1rem;
+            top: -20px;
+            font-size: 0.7rem;
+            color: var(--primary);
+            font-weight: 600;
+        }
+
+        /* 主布局 - 改为垂直堆叠，允许整体滚动 */
+        .main-layout {
+            display: block;
+            margin-top: 50px;
+            padding: 1rem;
+            min-height: calc(100vh - 50px);
+        }
+
+        /* 上侧区域：不再固定高度，自适应内容 */
+        .top-section {
+            display: grid;
+            grid-template-columns: var(--sidebar-width) var(--doc-width) 1fr;
+            gap: 0;
+            min-height: 500px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+            background: white;
+            margin-bottom: 1rem;
+            box-shadow: var(--shadow);
+        }
+
+        /* 左侧对话区域 */
+        .chat-sidebar {
+            background: white;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            min-height: 500px;
+            max-height: 600px;
+        }
+
+        .chat-header {
+            padding: 0.625rem 0.875rem;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(135deg, var(--bg-1) 0%, white 100%);
+        }
+
+        .chat-title {
+            font-size: 0.9375rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.625rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.625rem;
+            min-height: 300px;
+        }
+
+        .message {
+            max-width: 92%;
+            padding: 0.5rem 0.75rem;
+            border-radius: 10px;
+            font-size: 0.8125rem;
+            line-height: 1.5;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .message.user {
+            align-self: flex-end;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.assistant {
+            align-self: flex-start;
+            background: #f1f5f9;
+            color: var(--text);
+            border-bottom-left-radius: 4px;
+        }
+
+        .message-time {
+            font-size: 0.6875rem;
+            opacity: 0.7;
+            margin-top: 0.25rem;
+        }
+
+        .chat-input-area {
+            padding: 0.625rem;
+            border-top: 1px solid var(--border);
+            background: white;
+        }
+
+        .doc-selector {
+            margin-bottom: 0.5rem;
+            padding: 0.5rem;
+            background: #f8fafc;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            max-height: 80px;
+            overflow-y: auto;
+        }
+
+        .doc-selector-title {
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 0.375rem;
+        }
+
+        .doc-checkbox-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .doc-checkbox-item {
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+            font-size: 0.75rem;
+            cursor: pointer;
+            padding: 0.125rem;
+            border-radius: 4px;
+        }
+
+        .doc-checkbox-item:hover { background: #e2e8f0; }
+
+        .chat-input-wrapper {
+            display: flex;
+            gap: 0.375rem;
+        }
+
+        .chat-input {
+            flex: 1;
+            padding: 0.5rem 0.625rem;
+            border: 2px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.8125rem;
+            resize: none;
+            font-family: inherit;
+            min-height: 36px;
+            max-height: 80px;
+        }
+
+        .chat-input:focus { outline: none; border-color: var(--primary); }
+
+        .send-btn {
+            padding: 0.5rem 0.875rem;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.8125rem;
+        }
+
+        /* 中间文档区域 */
+        .doc-section {
+            background: white;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            min-height: 500px;
+            max-height: 600px;
+        }
+
+        .doc-header {
+            padding: 0.625rem 0.875rem;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(135deg, var(--bg-2) 0%, white 100%);
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .doc-title-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+
+        .doc-title {
+            font-size: 0.9375rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+        }
+
+        .upload-area {
+            border: 2px dashed var(--border);
+            border-radius: 6px;
+            padding: 0.625rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: #fafafa;
+        }
+
+        .upload-area:hover, .upload-area.dragover {
+            border-color: var(--primary);
+            background: var(--bg-1);
+        }
+
+        .upload-icon { font-size: 1.25rem; margin-bottom: 0.125rem; }
+        .upload-text { font-size: 0.75rem; color: var(--text-light); }
+
+        .doc-actions {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .action-btn {
+            padding: 0.375rem 0.625rem;
+            border: 1px solid var(--border);
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            font-weight: 600;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+        }
+
+        .action-btn:hover { background: var(--bg-1); border-color: var(--primary); }
+        .action-btn.active { background: var(--primary); color: white; border-color: var(--primary); }
+        .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .action-btn.primary {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+            border-color: transparent;
+        }
+
+        .action-btn.secondary {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: white;
+            border-color: transparent;
+        }
+
+        .chunk-selector {
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+            margin-left: auto;
+        }
+
+        .chunk-selector label {
+            font-size: 0.75rem;
+            color: var(--text-light);
+            font-weight: 600;
+        }
+
+        .chunk-selector select {
+            padding: 0.25rem 0.5rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-size: 0.75rem;
+            background: white;
+            cursor: pointer;
+        }
+
+        .timer-display {
+            padding: 0.375rem 0.625rem;
+            background: #f1f5f9;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 0.8125rem;
+            font-weight: 700;
+            color: var(--primary);
+            min-width: 70px;
+            text-align: center;
+        }
+
+        .recommended-time {
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+            font-size: 0.75rem;
+            color: var(--text-light);
+        }
+
+        .recommended-time input {
+            width: 50px;
+            padding: 0.25rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            text-align: center;
+            font-size: 0.75rem;
+        }
+
+        .doc-content {
+            flex: 1;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            padding: 0.75rem;
+            min-height: 300px;
+        }
+
+        .page-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.25rem;
+            background: #fafafa;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            line-height: 2;
+            font-size: 1rem;
+        }
+
+        .page-content h1 {
+            color: var(--primary);
+            margin-bottom: 1rem;
+            font-size: 1.5rem;
+            border-bottom: 2px solid var(--border);
+            padding-bottom: 0.5rem;
+        }
+
+        .page-content h2 {
+            color: var(--primary-light);
+            margin-bottom: 0.875rem;
+            font-size: 1.25rem;
+            margin-top: 1.25rem;
+        }
+
+        .page-content h3 {
+            color: var(--secondary);
+            margin-bottom: 0.75rem;
+            font-size: 1.1rem;
+            margin-top: 1rem;
+        }
+
+        .page-content p {
+            margin-bottom: 1rem;
+            text-align: justify;
+            text-indent: 2em;
+        }
+
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem;
+            border-top: 1px solid var(--border);
+            flex-wrap: wrap;
+        }
+
+        .page-btn {
+            padding: 0.375rem 0.75rem;
+            border: 1px solid var(--border);
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.75rem;
+        }
+
+        .page-btn:hover:not(:disabled) { background: var(--bg-1); border-color: var(--primary); }
+        .page-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        .page-info {
+            font-size: 0.75rem;
+            color: var(--text-light);
+            font-weight: 600;
+        }
+
+        .page-input {
+            width: 40px;
+            padding: 0.25rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            text-align: center;
+            font-size: 0.75rem;
+        }
+
+        /* 思维导图区域 */
+        .mindmap-section {
+            background: white;
+            display: flex;
+            flex-direction: column;
+            min-height: 500px;
+            max-height: 600px;
+        }
+
+        .mindmap-header {
+            padding: 0.625rem 0.875rem;
+            border-bottom: 1px solid var(--border);
+            background: linear-gradient(135deg, #fefce8 0%, white 100%);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .mindmap-title {
+            font-size: 0.9375rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+        }
+
+        .mindmap-actions {
+            display: flex;
+            gap: 0.375rem;
+        }
+
+        .mindmap-btn {
+            padding: 0.375rem 0.625rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .mindmap-btn.generate {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: white;
+        }
+
+        .mindmap-btn.download {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+        }
+
+        .mindmap-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+        .mindmap-container {
+            flex: 1;
+            overflow: auto;
+            padding: 0.75rem;
+            background: #fafafa;
+            position: relative;
+            min-height: 350px;
+        }
+
+        .mindmap-svg {
+            width: 100%;
+            height: 100%;
+            min-height: 350px;
+        }
+
+        .mindmap-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-light);
+            text-align: center;
+            padding: 1rem;
+            min-height: 350px;
+        }
+
+        /* 生成区域 - 独立卡片，滚动时完整可见 */
+        .generation-wrapper {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        .generation-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1rem;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+            transition: transform 0.3s, box-shadow 0.3s;
+        }
+
+        .generation-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+
+        .generation-card.image-card {
+            background: linear-gradient(135deg, #fefce8 0%, #ffffff 100%);
+            border-top: 3px solid #fbbf24;
+        }
+
+        .generation-card.video-card {
+            background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%);
+            border-top: 3px solid #34d399;
+        }
+
+        .settings-bar {
+            background: white;
+            border-radius: 12px;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-bottom: 0.625rem;
+        }
+
+        .card-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.875rem;
+        }
+
+        .image-card .card-icon { background: #fef3c7; }
+        .video-card .card-icon { background: #d1fae5; }
+
+        .card-title { font-size: 0.9375rem; font-weight: 700; }
+        .card-subtitle { font-size: 0.75rem; color: var(--text-light); }
+
+        .prompt-textarea {
+            width: 100%;
+            min-height: 80px;
+            padding: 0.5rem 0.625rem;
+            border: 2px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.8125rem;
+            resize: vertical;
+            font-family: inherit;
+            margin-bottom: 0.5rem;
+        }
+
+        .prompt-textarea:focus { outline: none; border-color: var(--primary); }
+
+        .generate-btn {
+            width: 100%;
+            padding: 0.625rem;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.375rem;
+        }
+
+        .image-card .generate-btn {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+        }
+
+        .video-card .generate-btn {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        }
+
+        .generate-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px -5px rgba(0, 0, 0, 0.2);
+        }
+
+        .generate-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .result-container {
+            margin-top: 0.625rem;
+            padding: 0.625rem;
+            background: #f8fafc;
+            border-radius: 8px;
+            border: 2px dashed var(--border);
+            min-height: 150px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .result-container.has-content {
+            border-style: solid;
+            border-color: var(--primary-light);
+            background: white;
+        }
+
+        .result-placeholder { color: var(--text-light); text-align: center; font-size: 0.75rem; }
+        .result-image { max-width: 100%; border-radius: 6px; box-shadow: var(--shadow); }
+        .result-video { max-width: 100%; border-radius: 6px; box-shadow: var(--shadow); }
+
+        .loading-spinner {
+            width: 24px;
+            height: 24px;
+            border: 3px solid var(--border);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .task-status {
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+            margin-top: 0.5rem;
+            padding: 0.5rem;
+            background: #f1f5f9;
+            border-radius: 6px;
+            font-size: 0.75rem;
+        }
+
+        .query-section {
+            margin-top: 0.5rem;
+            padding: 0.625rem;
+            background: #f0f9ff;
+            border-radius: 6px;
+            border: 1px solid #bae6fd;
+        }
+
+        .query-input-group {
+            display: flex;
+            gap: 0.375rem;
+            margin-top: 0.375rem;
+        }
+
+        .query-input {
+            flex: 1;
+            padding: 0.375rem 0.625rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-size: 0.75rem;
+        }
+
+        .query-btn {
+            padding: 0.375rem 0.75rem;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .task-id-display {
+            font-family: monospace;
+            background: #f1f5f9;
+            padding: 0.25rem 0.375rem;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            word-break: break-all;
+        }
+
+        /* 弹窗样式 */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 3000;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s;
+        }
+
+        .modal-overlay.active {
+            opacity: 1;
+            visibility: visible;
+        }
+
+        .modal {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+            transform: scale(0.9);
+            transition: transform 0.3s;
+        }
+
+        .modal.large {
+            max-width: 800px;
+            width: 95%;
+        }
+
+        .modal-overlay.active .modal { transform: scale(1); }
+
+        .modal-title {
+            font-size: 1.125rem;
+            font-weight: 700;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .question-item {
+            background: #f8fafc;
+            padding: 0.75rem;
+            border-radius: 6px;
+            margin-bottom: 0.75rem;
+            border: 1px solid var(--border);
+        }
+
+        .question-header {
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+            font-size: 0.875rem;
+        }
+
+        .answer-option {
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+            margin-bottom: 0.375rem;
+            padding: 0.375rem;
+            background: white;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+        }
+
+        .answer-option input[type="text"] {
+            flex: 1;
+            padding: 0.25rem 0.5rem;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-size: 0.75rem;
+        }
+
+        .correct-radio {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        .modal-btn {
+            padding: 0.5rem 1rem;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-right: 0.5rem;
+        }
+
+        .modal-btn.primary {
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            color: white;
+        }
+
+        .modal-btn.secondary {
+            background: #f1f5f9;
+            color: var(--text);
+        }
+
+        .test-result-item {
+            background: #f0fdf4;
+            padding: 0.75rem;
+            border-radius: 6px;
+            margin-bottom: 0.5rem;
+            border-left: 3px solid #10b981;
+            font-size: 0.875rem;
+        }
+
+        .score-display {
+            font-size: 2.5rem;
+            font-weight: 800;
+            text-align: center;
+            color: var(--primary);
+            margin: 0.75rem 0;
+        }
+
+        .full-text-content {
+            white-space: pre-wrap;
+            line-height: 1.8;
+            font-size: 0.875rem;
+            max-height: 60vh;
+            overflow-y: auto;
+            padding: 1rem;
+            background: #fafafa;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 1.5rem;
+            right: 1.5rem;
+            padding: 0.75rem 1.25rem;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.2);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            transform: translateX(400px);
+            transition: transform 0.3s;
+            z-index: 4000;
+            border-left: 4px solid;
+        }
+
+        .toast.show { transform: translateX(0); }
+        .toast.success { border-left-color: #10b981; }
+        .toast.error { border-left-color: #ef4444; }
+        .toast.info { border-left-color: var(--primary); }
+
+        .empty-state {
+            text-align: center;
+            color: var(--text-light);
+            padding: 1.5rem;
+        }
+
+        .typing-indicator {
+            display: flex;
+            gap: 0.25rem;
+            padding: 0.5rem;
+        }
+
+        .typing-indicator span {
+            width: 6px;
+            height: 6px;
+            background: var(--text-light);
+            border-radius: 50%;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        .welcome-section {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 2rem;
+            background: linear-gradient(180deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-3) 100%);
+            z-index: 2000;
+            transition: opacity 0.5s, visibility 0.5s;
+        }
+
+        .welcome-section.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        .app-title {
+            font-size: clamp(2rem, 6vw, 4rem);
+            font-weight: 800;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--secondary) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 1rem;
+        }
+
+        .app-subtitle {
+            font-size: 1.125rem;
+            color: var(--text-light);
+            max-width: 600px;
+            margin-bottom: 2rem;
+        }
+
+        .enter-btn {
+            padding: 1rem 3rem;
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: white;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: var(--shadow);
+            transition: all 0.3s ease;
+        }
+
+        .enter-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px -5px rgba(79, 70, 229, 0.3);
+        }
+
+        #currentDocName {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 200px;
+        }
+
+        .section-title {
+            font-size: 0.9375rem;
+            font-weight: 700;
+            margin-bottom: 0.625rem;
+            display: flex;
+            align-items: center;
+            gap: 0.375rem;
+        }
+
+        .section-title::before {
+            content: '';
+            width: 3px;
+            height: 14px;
+            background: linear-gradient(180deg, var(--primary) 0%, var(--secondary) 100%);
+            border-radius: 2px;
+        }
+
+        .settings-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 0.625rem;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+        }
+
+        .form-label {
+            font-weight: 600;
+            color: var(--text);
+            font-size: 0.75rem;
+        }
+
+        .form-input, .form-select {
+            padding: 0.5rem 0.625rem;
+            border: 2px solid var(--border);
+            border-radius: 6px;
+            font-size: 0.8125rem;
+            transition: border-color 0.3s;
+            background: white;
+        }
+
+        .form-input:focus, .form-select:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        @media (max-width: 1400px) {
+            :root { --doc-width: 580px; }
+        }
+
+        @media (max-width: 1200px) {
+            .top-section { grid-template-columns: 1fr; }
+            .generation-wrapper { grid-template-columns: 1fr; }
+            .chat-sidebar, .doc-section, .mindmap-section {
+                max-height: none;
+                border-right: none;
+                border-bottom: 1px solid var(--border);
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="bg-animation"></div>
+
+<!-- 进度条 -->
+<div class="progress-bar-container" id="progressBarContainer">
+    <div class="progress-bar" id="progressBar"></div>
+    <div class="progress-text" id="progressText">阅读进度: 0%</div>
+</div>
+
+<!-- 顶部设置栏 -->
+<div class="top-settings" id="topSettings" style="display: none;">
+    <div class="top-settings-group">
+        <span class="top-settings-label">文本模型:</span>
+        <select class="top-settings-select" id="chatModel">
+            <option value="qwen3-max" selected>Qwen3-Max</option>
+            <option value="qwen-max">Qwen-Max</option>
+            <option value="qwen-max-latest">Qwen-Max-Latest</option>
+            <option value="qwen-plus">Qwen-Plus</option>
+            <option value="qwen-turbo">Qwen-Turbo</option>
+            <option value="qwen3-235b-a22b">Qwen3-235B-A22B</option>
+        </select>
+    </div>
+    <div class="top-settings-group">
+        <span class="top-settings-label">API Key:</span>
+        <input type="password" class="top-settings-input" id="chatApiKey" placeholder="sk-xxxxxxxxxxxxxxxx">
+    </div>
+    <button class="test-btn" onclick="testChatConnection()">测试连接</button>
+    <div id="chatConnectionStatus" style="font-size: 0.75rem; font-weight: 600;"></div>
+</div>
+
+<!-- 欢迎页 -->
+<section class="welcome-section" id="welcomeSection">
+    <h1 class="app-title">Easy Research with LLM tools</h1>
+    <p class="app-subtitle">
+        基于阿里云百炼大模型平台的智能创作工具<br>
+        支持智能对话、文档阅读、思维导图、文生图、文生视频
+    </p>
+    <button class="enter-btn" onclick="enterApp()">进入应用 →</button>
+</section>
+
+<!-- 主布局 - 改为可滚动页面 -->
+<div class="main-layout" id="mainLayout" style="display: none;">
+
+    <!-- 上侧区域：文档 + 思维导图（独立卡片） -->
+    <div class="top-section">
+        <!-- 左侧对话区域 -->
+        <div class="chat-sidebar">
+            <div class="chat-header">
+                <div class="chat-title">💬 AI 助手</div>
+                <div style="font-size: 0.75rem; color: var(--text-light);">基于阿里百炼大模型</div>
+            </div>
+
+            <div class="chat-messages" id="chatMessages">
+                <div class="message assistant">
+                    <div>你好！我是你的AI助手。你可以上传文档并勾选，我会基于文档内容回答你的问题。</div>
+                    <div class="message-time">刚刚</div>
+                </div>
+            </div>
+
+            <div class="chat-input-area">
+                <div class="doc-selector" id="docSelector" style="display: none;">
+                    <div class="doc-selector-title">📄 关联文档（可多选）</div>
+                    <div class="doc-checkbox-list" id="docCheckboxList"></div>
+                </div>
+
+                <div class="chat-input-wrapper">
+                    <textarea class="chat-input" id="chatInput" placeholder="输入消息..." rows="1"></textarea>
+                    <button class="send-btn" id="sendBtn" onclick="sendMessage()">发送</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 中间文档区域 -->
+        <div class="doc-section">
+            <div class="doc-header">
+                <div class="doc-title-row">
+                    <div class="doc-title">📚 文档阅读</div>
+                    <div id="currentDocName"></div>
+                </div>
+
+                <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+                    <div class="upload-icon">📁</div>
+                    <div class="upload-text">点击或拖拽上传文档</div>
+                    <div style="font-size: 0.7rem; color: #94a3b8;">支持 .txt, .md</div>
+                </div>
+                <input type="file" id="fileInput" style="display: none;" accept=".txt,.md" onchange="handleFileUpload(event)">
+
+                <div class="doc-actions">
+                    <button class="action-btn" id="ttsBtn" onclick="toggleTTS()" title="语音播放">
+                        🔊 朗读
+                    </button>
+                    <button class="action-btn primary" onclick="previewFullText()" title="预览全文">
+                        📄 预览全文
+                    </button>
+                    <button class="action-btn secondary" onclick="generateTestForCurrentPage()" title="生成本页测试">
+                        📝 生成测试题
+                    </button>
+                    <div class="chunk-selector">
+                        <label>每页段落:</label>
+                        <select id="chunkSize" onchange="changeChunkSize()">
+                            <option value="1" selected>1段</option>
+                            <option value="2">2段</option>
+                            <option value="3">3段</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="doc-actions" style="margin-top: 0.5rem; padding-top: 0.5rem; border-top: 1px dashed var(--border);">
+                    <button class="action-btn" id="startTimerBtn" onclick="startReadingTimer()">▶️ 本段计时</button>
+                    <button class="action-btn" id="stopTimerBtn" onclick="stopReadingTimer()" disabled>⏹️ 本段结束</button>
+                    <div class="timer-display" id="timerDisplay">00:00:00</div>
+                    <div class="recommended-time">
+                        <span>第<span id="currentPageNum">1</span>页建议阅读:</span>
+                        <input type="number" id="pageRecommendedTime" value="60" min="10" step="10">
+                        <span>秒</span>
+                        <button class="action-btn" onclick="savePageRecommendedTime()" style="margin-left: 0.5rem; font-size: 0.7rem; padding: 0.25rem 0.5rem;">生效</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="doc-content">
+                <div class="page-content" id="pageContent">
+                    <div class="empty-state">
+                        <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">📄</div>
+                        <div>请上传文档开始阅读</div>
+                        <div style="font-size: 0.75rem; margin-top: 0.5rem;">文档将按段落分页显示</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pagination" id="pagination" style="display: none;">
+                <button class="page-btn" onclick="prevPage()">←</button>
+                <div class="page-info">
+                    <input type="number" class="page-input" id="pageInput" value="1" min="1" onchange="goToPage(this.value)"> / <span id="totalPages">1</span>
+                </div>
+                <button class="page-btn" onclick="nextPage()">→</button>
+            </div>
+        </div>
+
+        <!-- 思维导图区域 -->
+        <div class="mindmap-section">
+            <div class="mindmap-header">
+                <div class="mindmap-title">🧠 思维导图</div>
+                <div class="mindmap-actions">
+                    <button class="mindmap-btn generate" id="mindmapBtn" onclick="generateMindmap()">
+                        ✨ 生成
+                    </button>
+                    <button class="mindmap-btn download" id="downloadMindmapBtn" onclick="downloadMindmap()" style="display: none;">
+                        📥 下载
+                    </button>
+                </div>
+            </div>
+            <div class="mindmap-container" id="mindmapContainer">
+                <div class="mindmap-placeholder">
+                    <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🧠</div>
+                    <div style="font-size: 0.875rem;">上传文档后点击"生成"</div>
+                    <div style="font-size: 0.75rem; margin-top: 0.25rem; color: var(--text-light);">
+                        AI将分析文档结构
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 设置栏 -->
+    <div class="settings-bar">
+        <h2 class="section-title">生成设置</h2>
+        <div class="settings-grid">
+            <div class="form-group">
+                <label class="form-label">图片生成模型</label>
+                <select class="form-select" id="imageModel" onchange="updateImageHint()">
+                    <optgroup label="Qwen-Image (通义万相)">
+                        <option value="qwen-image" selected>qwen-image（标准版）</option>
+                        <option value="qwen-image-2.0-pro">qwen-image-2.0-pro（专业版）</option>
+                        <option value="qwen-image-plus">qwen-image-plus（增强版）</option>
+                    </optgroup>
+                    <optgroup label="万相 2.6 (最新)">
+                        <option value="wan2.6-t2i">wan2.6-t2i（高质量）</option>
+                        <option value="wan2.6-t2i-plus">wan2.6-t2i-plus（增强版）</option>
+                    </optgroup>
+                    <optgroup label="万相 2.2 (速度提升50%)">
+                        <option value="wan2.2-t2i-plus">wan2.2-t2i-plus（高质量）</option>
+                        <option value="wan2.2-t2i-flash">wan2.2-t2i-flash（极速版）</option>
+                    </optgroup>
+                </select>
+                <div class="model-hint" id="imageHint">Qwen-Image - 通义万相系列，分辨率 1024*1024</div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">视频生成模型</label>
+                <select class="form-select" id="videoModel">
+                    <option value="wan2.2-t2v-plus" selected>wan2.2-t2v-plus（无声视频）</option>
+                    <option value="wan2.6-t2v">wan2.6-t2v（万相2.6 - 有声视频）</option>
+                    <option value="wan2.5-t2v-preview">wan2.5-t2v-preview（有声视频）</option>
+                    <option value="wan2.1-t2v-plus">wan2.1-t2v-plus（无声视频 - 高质量）</option>
+                    <option value="wan2.1-t2v-turbo">wan2.1-t2v-turbo（无声视频 - 快速）</option>
+                </select>
+                <div class="model-hint">异步调用，需要1-3分钟生成时间</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 生成区域 - 独立卡片，滚动时完整可见 -->
+    <div class="generation-wrapper">
+        <!-- 图片生成卡片 -->
+        <div class="generation-card image-card">
+            <div class="card-header">
+                <div class="card-icon">🎨</div>
+                <div>
+                    <div class="card-title">文生图</div>
+                    <div class="card-subtitle">输入描述，生成精美图片</div>
+                </div>
+            </div>
+
+            <textarea class="prompt-textarea" id="imagePrompt" placeholder="描述你想要的图片，例如：一只可爱的橘猫在草地上玩耍，阳光明媚，卡通风格..."></textarea>
+
+            <button class="generate-btn" id="imageGenBtn" onclick="generateImage()">
+                <span>✨</span><span>生成图片</span>
+            </button>
+
+            <div class="result-container" id="imageResult">
+                <div class="result-placeholder">
+                    <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">🖼️</div>
+                    <div>生成的图片将显示在这里</div>
+                </div>
+            </div>
+
+            <div id="imageTaskStatus"></div>
+        </div>
+
+        <!-- 视频生成卡片 -->
+        <div class="generation-card video-card">
+            <div class="card-header">
+                <div class="card-icon">🎬</div>
+                <div>
+                    <div class="card-title">文生视频</div>
+                    <div class="card-subtitle">输入描述，生成动态视频</div>
+                </div>
+            </div>
+
+            <textarea class="prompt-textarea" id="videoPrompt" placeholder="描述你想要的视频场景，例如：一片樱花飘落的街道，镜头缓慢推进，电影级画质..."></textarea>
+
+            <button class="generate-btn" id="videoGenBtn" onclick="generateVideo()">
+                <span>🎥</span><span>生成视频</span>
+            </button>
+
+            <div class="result-container" id="videoResult">
+                <div class="result-placeholder">
+                    <div style="font-size: 1.5rem; margin-bottom: 0.25rem;">🎞️</div>
+                    <div>生成的视频将显示在这里</div>
+                </div>
+            </div>
+
+            <div id="videoTaskStatus"></div>
+
+            <div class="query-section" id="videoQuerySection" style="display: none;">
+                <div style="font-weight: 600; margin-bottom: 0.375rem; font-size: 0.75rem;">📋 任务查询</div>
+                <div style="font-size: 0.75rem; color: var(--text-light); margin-bottom: 0.375rem;">
+                    任务ID: <span class="task-id-display" id="currentTaskId">-</span>
+                </div>
+                <button class="query-btn" onclick="requeryCurrentTask()" style="width: 100%; margin-bottom: 0.375rem; padding: 0.5rem;">🔄 查询状态</button>
+                <div class="query-input-group">
+                    <input type="text" class="query-input" id="manualTaskId" placeholder="其他任务ID...">
+                    <button class="query-btn" onclick="queryManualTask()">查询</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部留白，确保滚动到底部时有足够空间 -->
+    <div style="height: 2rem;"></div>
+</div>
+
+<!-- 全文预览弹窗 -->
+<div class="modal-overlay" id="fullTextModal">
+    <div class="modal large">
+        <div class="modal-title">📄 全文预览</div>
+        <div class="full-text-content" id="fullTextContent"></div>
+        <div style="margin-top: 1rem; display: flex; justify-content: flex-end; gap: 0.5rem;">
+            <button class="modal-btn secondary" onclick="closeFullTextModal()">关闭</button>
+            <button class="modal-btn primary" onclick="downloadFullText()">📥 下载全文</button>
+        </div>
+    </div>
+</div>
+
+<!-- AI生成测试题弹窗 -->
+<div class="modal-overlay" id="aiTestModal">
+    <div class="modal">
+        <div class="modal-title">📝 AI生成测试</div>
+        <div id="aiTestLoading" style="text-align: center; padding: 2rem;">
+            <div class="loading-spinner" style="margin: 0 auto 1rem;"></div>
+            <div style="font-size: 0.875rem; color: var(--text-light);">AI正在根据当前内容生成测试题目...</div>
+        </div>
+        <div id="aiTestContent" style="display: none;"></div>
+        <div id="aiTestResult" style="display: none;">
+            <div class="score-display" id="aiTestScore">0分</div>
+            <div id="aiTestResultDetails"></div>
+        </div>
+        <div style="margin-top: 1rem; display: flex; justify-content: flex-end; gap: 0.5rem;" id="aiTestActions">
+            <button class="modal-btn secondary" onclick="closeAiTestModal()">关闭</button>
+            <button class="modal-btn primary" onclick="submitAiTest()">提交答案</button>
+        </div>
+    </div>
+</div>
+
+<!-- 测试设置弹窗 -->
+<div class="modal-overlay" id="testConfigModal">
+    <div class="modal">
+        <div class="modal-title">⚙️ 阅读测试设置</div>
+        <div id="questionsContainer"></div>
+        <div style="margin-top: 1rem; display: flex; justify-content: flex-end;">
+            <button class="modal-btn secondary" onclick="closeTestConfig()">取消</button>
+            <button class="modal-btn primary" onclick="saveTestConfig()">保存</button>
+        </div>
+    </div>
+</div>
+
+<!-- 测试弹窗 -->
+<div class="modal-overlay" id="testModal">
+    <div class="modal">
+        <div class="modal-title">📝 阅读理解测试</div>
+        <div id="testQuestions"></div>
+        <div id="testResult" style="display: none;">
+            <div class="score-display" id="scoreDisplay">0分</div>
+            <div id="resultDetails"></div>
+        </div>
+        <div style="margin-top: 1rem; display: flex; justify-content: flex-end; gap: 0.5rem;" id="testActions">
+            <button class="modal-btn secondary" onclick="closeTestModal()">取消</button>
+            <button class="modal-btn primary" onclick="submitTest()">提交</button>
+        </div>
+    </div>
+</div>
+
+<!-- 阅读完成提示弹窗 -->
+<div class="modal-overlay" id="timeoutModal">
+    <div class="modal">
+        <div class="modal-title">⏰ 建议阅读时间已到</div>
+        <div style="padding: 1rem; background: #f0f9ff; border-radius: 8px; margin-bottom: 1rem;">
+            <div style="font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem;">已达到本段建议阅读时间</div>
+            <div style="font-size: 0.875rem; color: var(--text-light);">建议阅读时间: <span id="suggestedTime">60</span>秒</div>
+            <div style="font-size: 0.875rem; color: var(--text-light);">当前阅读时间: <span id="currentReadTime">0</span>秒</div>
+        </div>
+        <div style="font-size: 0.875rem; margin-bottom: 1rem;">您是否已经阅读完毕？</div>
+        <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
+            <button class="modal-btn secondary" onclick="continueReading()">继续阅读</button>
+            <button class="modal-btn primary" onclick="startTestFromTimeout()">开始测试</button>
+        </div>
+    </div>
+</div>
+
+<!-- 保存结果弹窗 -->
+<div class="modal-overlay" id="saveResultModal">
+    <div class="modal">
+        <div class="modal-title">💾 保存测试结果</div>
+        <div class="form-group" style="margin-bottom: 0.75rem;">
+            <label class="form-label">用户名</label>
+            <input type="text" class="form-input" id="userName" placeholder="请输入您的姓名">
+        </div>
+        <div class="test-result-item">
+            <div><strong>文档:</strong> <span id="resultDocName">-</span></div>
+            <div><strong>阅读时长:</strong> <span id="resultDuration">-</span></div>
+            <div><strong>测试得分:</strong> <span id="resultScore">-</span></div>
+        </div>
+        <div style="margin-top: 1rem; display: flex; justify-content: flex-end; gap: 0.5rem;">
+            <button class="modal-btn secondary" onclick="closeSaveModal()">取消</button>
+            <button class="modal-btn primary" onclick="downloadResult()">📥 下载</button>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+    <span id="toastIcon">ℹ️</span>
+    <span id="toastMessage">提示信息</span>
+</div>
+
+<!-- 引入 markmap -->
+<script src="https://cdn.jsdelivr.net/npm/d3@7.8.5/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/markmap-lib@0.15.4/dist/browser/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/markmap-view@0.15.4/dist/browser/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+
+<script>
+    // 全局状态
+    let currentImageTask = null;
+    let currentVideoTask = null;
+    let uploadedDocs = [];
+    let currentDoc = null;
+    let currentPage = 1;
+    let docPages = [];
+    let readingStartTime = null;
+    let readingTimer = null;
+    let readingDuration = 0;
+    let testConfig = [];
+    let currentTestAnswers = [];
+    let ttsUtterance = null;
+    let isSpeaking = false;
+    let currentMindmapMM = null;
+    let paragraphsPerPage = 1; // 默认每页1段
+    let aiGeneratedQuestions = []; // AI生成的题目
+    let aiTestAnswers = []; // AI测试的答案
+
+    // 新增：每页独立的建议阅读时间
+    let pageRecommendedTimes = []; // 每页的建议阅读时间数组
+    let hasPromptedForCurrentPage = false; // 标记当前页是否已经提示过时间到
+    let isTimerRunning = false; // 计时器运行状态
+
+    // 初始化测试配置
+    function initTestConfig() {
+        testConfig = [];
+        for (let i = 0; i < 5; i++) {
+            testConfig.push({ question: '', answers: ['', '', ''], correct: 0 });
+        }
+    }
+    initTestConfig();
+
+    function enterApp() {
+        document.getElementById('welcomeSection').classList.add('hidden');
+        document.getElementById('mainLayout').style.display = 'block';
+        document.getElementById('topSettings').style.display = 'flex';
+
+        const savedApiKey = localStorage.getItem('bailian_api_key');
+        const savedChatModel = localStorage.getItem('chat_model');
+        if (savedApiKey) document.getElementById('chatApiKey').value = savedApiKey;
+        if (savedChatModel) document.getElementById('chatModel').value = savedChatModel;
+
+        updateImageHint();
+    }
+
+    // 测试对话连接
+    async function testChatConnection() {
+        const btn = event.target;
+        const apiKey = document.getElementById('chatApiKey').value.trim();
+        const model = document.getElementById('chatModel').value;
+        const statusDiv = document.getElementById('chatConnectionStatus');
+
+        if (!apiKey) { showToast('请输入 API Key', 'error'); return; }
+
+        btn.disabled = true;
+        btn.textContent = '测试中...';
+        statusDiv.textContent = '⏳';
+        statusDiv.style.color = '#d97706';
+
+        try {
+            const response = await fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: model,
+                    messages: [{ role: 'user', content: 'Hello' }],
+                    apiKey: apiKey,
+                    max_tokens: 5
+                })
+            });
+
+            if (response.ok) {
+                statusDiv.textContent = '✅';
+                statusDiv.style.color = '#059669';
+                showToast('连接成功！', 'success');
+                localStorage.setItem('bailian_api_key', apiKey);
+                localStorage.setItem('chat_model', model);
+            } else {
+                throw new Error('连接失败');
+            }
+        } catch (error) {
+            statusDiv.textContent = '❌';
+            statusDiv.style.color = '#dc2626';
+            showToast('连接失败：' + error.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = '测试连接';
+        }
+    }
+
+    // 文件上传处理
+    function handleFileUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            processDocument(file.name, e.target.result);
+        };
+        reader.readAsText(file);
+    }
+
+    function processDocument(fileName, content) {
+        const paragraphs = content.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+        if (paragraphs.length === 0) { showToast('文档内容为空', 'error'); return; }
+
+        docPages = [];
+        let currentPageContent = [];
+
+        // 使用设置的段落数分块
+        const chunkSize = parseInt(document.getElementById('chunkSize').value) || 1;
+
+        paragraphs.forEach((para, index) => {
+            currentPageContent.push(para);
+
+            if (currentPageContent.length >= chunkSize || index === paragraphs.length - 1) {
+                docPages.push(currentPageContent.join('\n\n'));
+                currentPageContent = [];
+            }
+        });
+
+        if (currentPageContent.length > 0) docPages.push(currentPageContent.join('\n\n'));
+
+        currentDoc = {
+            name: fileName,
+            pages: docPages,
+            uploadTime: new Date().toISOString(),
+            fullContent: content // 保存全文用于预览
+        };
+        uploadedDocs.push(currentDoc);
+        currentPage = 1;
+
+        // 初始化每页的建议阅读时间（默认60秒）
+        pageRecommendedTimes = new Array(docPages.length).fill(60);
+        hasPromptedForCurrentPage = false;
+
+        updateDocDisplay();
+        updateDocSelector();
+        updateReadingProgress(); // 更新进度条
+
+        // 重置思维导图
+        document.getElementById('mindmapContainer').innerHTML = `
+                <div class="mindmap-placeholder">
+                    <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🧠</div>
+                    <div style="font-size: 0.875rem;">文档已上传，点击"生成"</div>
+                    <div style="font-size: 0.75rem; margin-top: 0.25rem; color: var(--text-light);">
+                        AI将分析文档结构
+                    </div>
+                </div>
+            `;
+        document.getElementById('downloadMindmapBtn').style.display = 'none';
+        currentMindmapMM = null;
+
+        // 显示进度条
+        document.getElementById('progressBarContainer').style.display = 'block';
+
+        // 自动开始第一页计时
+        resetTimerForNewPage();
+
+        showToast(`文档 "${fileName}" 上传成功，共 ${docPages.length} 页`, 'success');
+    }
+
+    // 修改分块大小
+    function changeChunkSize() {
+        if (!currentDoc || !currentDoc.fullContent) {
+            showToast('请先上传文档', 'error');
+            return;
+        }
+
+        // 重新处理文档
+        const fileName = currentDoc.name;
+        const content = currentDoc.fullContent;
+
+        // 重置到第一页
+        currentPage = 1;
+
+        // 重新分块
+        const paragraphs = content.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+        docPages = [];
+        let currentPageContent = [];
+        const chunkSize = parseInt(document.getElementById('chunkSize').value) || 1;
+
+        paragraphs.forEach((para, index) => {
+            currentPageContent.push(para);
+            if (currentPageContent.length >= chunkSize || index === paragraphs.length - 1) {
+                docPages.push(currentPageContent.join('\n\n'));
+                currentPageContent = [];
+            }
+        });
+        if (currentPageContent.length > 0) docPages.push(currentPageContent.join('\n\n'));
+
+        // 更新当前文档
+        currentDoc.pages = docPages;
+
+        // 重置每页时间设置
+        pageRecommendedTimes = new Array(docPages.length).fill(60);
+        hasPromptedForCurrentPage = false;
+
+        // 更新显示
+        updateDocDisplay();
+        updateDocSelector();
+        updateReadingProgress();
+
+        // 重置计时器
+        resetTimerForNewPage();
+
+        showToast(`已调整为每页 ${chunkSize} 个段落，共 ${docPages.length} 页`, 'success');
+    }
+
+    function updateDocDisplay() {
+        if (!currentDoc) return;
+
+        document.getElementById('currentDocName').textContent = currentDoc.name;
+        document.getElementById('totalPages').textContent = docPages.length;
+        document.getElementById('pageInput').value = currentPage;
+        document.getElementById('pageInput').max = docPages.length;
+        document.getElementById('pagination').style.display = 'flex';
+
+        const content = docPages[currentPage - 1];
+        const htmlContent = content.split('\n').map(line => {
+            if (line.startsWith('# ')) return `<h1>${line.substring(2)}</h1>`;
+            if (line.startsWith('## ')) return `<h2>${line.substring(3)}</h2>`;
+            if (line.startsWith('### ')) return `<h3>${line.substring(4)}</h3>`;
+            return `<p>${line}</p>`;
+        }).join('');
+
+        document.getElementById('pageContent').innerHTML = htmlContent;
+
+        // 更新当前页码显示和建议时间
+        document.getElementById('currentPageNum').textContent = currentPage;
+        if (pageRecommendedTimes.length > 0) {
+            document.getElementById('pageRecommendedTime').value = pageRecommendedTimes[currentPage - 1] || 60;
+        }
+
+        // 更新进度条
+        updateReadingProgress();
+    }
+
+    // 保存当前页的建议阅读时间
+    function savePageRecommendedTime() {
+        if (!currentDoc) {
+            showToast('请先上传文档', 'error');
+            return;
+        }
+        const time = parseInt(document.getElementById('pageRecommendedTime').value) || 60;
+        pageRecommendedTimes[currentPage - 1] = time;
+        showToast(`第${currentPage}页建议阅读时间已设置为${time}秒`, 'success');
+    }
+
+    function updateReadingProgress() {
+        if (!currentDoc || docPages.length === 0) {
+            document.getElementById('progressBar').style.width = '0%';
+            document.getElementById('progressText').textContent = '阅读进度: 0%';
+            return;
+        }
+
+        const progress = (currentPage / docPages.length) * 100;
+        document.getElementById('progressBar').style.width = progress + '%';
+        document.getElementById('progressText').textContent = `阅读进度: ${Math.round(progress)}% (${currentPage}/${docPages.length}页)`;
+    }
+
+    function updateDocSelector() {
+        const container = document.getElementById('docCheckboxList');
+        const selector = document.getElementById('docSelector');
+
+        if (uploadedDocs.length === 0) { selector.style.display = 'none'; return; }
+
+        selector.style.display = 'block';
+        container.innerHTML = uploadedDocs.map((doc, index) => `
+                <label class="doc-checkbox-item">
+                    <input type="checkbox" value="${index}" id="doc-${index}" ${doc === currentDoc ? 'checked' : ''}>
+                    <span>${doc.name} (${doc.pages.length}页)</span>
+                </label>
+            `).join('');
+    }
+
+    function prevPage() {
+        if (currentPage > 1) {
+            currentPage--;
+            updateDocDisplay();
+            stopTTS();
+            resetTimerForNewPage(); // 翻页重置计时
+        }
+    }
+
+    function nextPage() {
+        if (currentPage < docPages.length) {
+            currentPage++;
+            updateDocDisplay();
+            stopTTS();
+            resetTimerForNewPage(); // 翻页重置计时
+        }
+    }
+
+    function goToPage(page) {
+        page = parseInt(page);
+        if (page >= 1 && page <= docPages.length) {
+            currentPage = page;
+            updateDocDisplay();
+            stopTTS();
+            resetTimerForNewPage(); // 翻页重置计时
+        }
+    }
+
+    // 新增：翻页时重置计时器并自动开始新计时
+    function resetTimerForNewPage() {
+        // 停止当前计时
+        if (readingTimer) {
+            clearInterval(readingTimer);
+            readingTimer = null;
+        }
+        readingDuration = 0;
+        hasPromptedForCurrentPage = false; // 重置提示标记
+        updateTimer();
+
+        // 自动开始新页的计时
+        startReadingTimer();
+    }
+
+    // 全文预览功能
+    function previewFullText() {
+        if (!currentDoc || !currentDoc.fullContent) {
+            showToast('请先上传文档', 'error');
+            return;
+        }
+
+        const content = currentDoc.fullContent;
+        const formattedContent = content.split('\n').map(line => {
+            if (line.startsWith('# ')) return `<h1 style="color: var(--primary); font-size: 1.5rem; margin: 1rem 0;">${line.substring(2)}</h1>`;
+            if (line.startsWith('## ')) return `<h2 style="color: var(--primary-light); font-size: 1.25rem; margin: 0.875rem 0;">${line.substring(3)}</h2>`;
+            if (line.startsWith('### ')) return `<h3 style="color: var(--secondary); font-size: 1.1rem; margin: 0.75rem 0;">${line.substring(4)}</h3>`;
+            return `<p style="margin-bottom: 0.75rem; text-indent: 2em;">${line}</p>`;
+        }).join('');
+
+        document.getElementById('fullTextContent').innerHTML = formattedContent;
+        document.getElementById('fullTextModal').classList.add('active');
+    }
+
+    function closeFullTextModal() {
+        document.getElementById('fullTextModal').classList.remove('active');
+    }
+
+    function downloadFullText() {
+        if (!currentDoc) return;
+
+        const blob = new Blob([currentDoc.fullContent], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `全文_${currentDoc.name}`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('全文已下载', 'success');
+    }
+
+    // AI生成测试题功能
+    async function generateTestForCurrentPage() {
+        if (!currentDoc || docPages.length === 0) {
+            showToast('请先上传文档并选择页面', 'error');
+            return;
+        }
+
+        const apiKey = document.getElementById('chatApiKey').value.trim();
+        if (!apiKey) {
+            showToast('请先设置 API Key', 'error');
+            return;
+        }
+
+        const currentContent = docPages[currentPage - 1];
+        if (!currentContent || currentContent.trim().length < 50) {
+            showToast('当前页面内容太少，无法生成测试题', 'error');
+            return;
+        }
+
+        // 显示弹窗和加载状态
+        document.getElementById('aiTestModal').classList.add('active');
+        document.getElementById('aiTestLoading').style.display = 'block';
+        document.getElementById('aiTestContent').style.display = 'none';
+        document.getElementById('aiTestResult').style.display = 'none';
+        document.getElementById('aiTestActions').style.display = 'flex';
+
+        try {
+            const response = await fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: document.getElementById('chatModel').value,
+                    messages: [
+                        {
+                            role: 'system',
+                            content: '你是一个教育专家。请根据提供的文本内容生成3道选择题，每道题有3个选项（A、B、C），并标明正确答案。输出格式必须是JSON：{"questions":[{"question":"问题","options":["选项A","选项B","选项C"],"correct":0}]}，其中correct是正确选项的索引（0、1或2）。'
+                        },
+                        {
+                            role: 'user',
+                            content: `请根据以下内容生成3道测试题：\n\n${currentContent.substring(0, 1500)}`
+                        }
+                    ],
+                    apiKey: apiKey,
+                    max_tokens: 1000,
+                    temperature: 0.3
+                })
+            });
+
+            if (!response.ok) throw new Error('生成失败');
+
+            const data = await response.json();
+            let content = data.choices?.[0]?.message?.content || '';
+
+            // 提取JSON
+            let jsonMatch = content.match(/\{[\s\S]*\}/);
+            if (!jsonMatch) {
+                // 尝试修复常见的格式问题
+                content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+                jsonMatch = content.match(/\{[\s\S]*\}/);
+            }
+
+            if (!jsonMatch) throw new Error('无法解析生成的题目格式');
+
+            const parsed = JSON.parse(jsonMatch[0]);
+            aiGeneratedQuestions = parsed.questions || [];
+
+            if (aiGeneratedQuestions.length === 0) throw new Error('未生成有效题目');
+
+            // 渲染题目
+            renderAiTestQuestions();
+
+        } catch (error) {
+            console.error('Generate Test Error:', error);
+            document.getElementById('aiTestContent').innerHTML = `
+                <div style="text-align: center; color: #ef4444; padding: 2rem;">
+                    <div style="font-size: 2rem; margin-bottom: 0.5rem;">❌</div>
+                    <div>生成失败：${error.message}</div>
+                    <div style="font-size: 0.75rem; margin-top: 0.5rem; color: var(--text-light);">请检查API Key和网络连接</div>
+                </div>
+            `;
+            document.getElementById('aiTestLoading').style.display = 'none';
+            document.getElementById('aiTestContent').style.display = 'block';
+            showToast('生成测试题失败', 'error');
+        }
+    }
+
+    function renderAiTestQuestions() {
+        const container = document.getElementById('aiTestContent');
+        aiTestAnswers = new Array(aiGeneratedQuestions.length).fill(-1);
+
+        container.innerHTML = aiGeneratedQuestions.map((q, i) => `
+            <div class="question-item">
+                <div class="question-header">问题 ${i + 1}: ${q.question}</div>
+                ${q.options.map((opt, j) => `
+                    <label class="answer-option" style="cursor: pointer;">
+                        <input type="radio" name="ai-answer-${i}" value="${j}"
+                               onchange="aiTestAnswers[${i}] = ${j}" style="cursor: pointer;">
+                        <span>${String.fromCharCode(65 + j)}. ${opt}</span>
+                    </label>
+                `).join('')}
+            </div>
+        `).join('');
+
+        document.getElementById('aiTestLoading').style.display = 'none';
+        document.getElementById('aiTestContent').style.display = 'block';
+    }
+
+    function submitAiTest() {
+        let correct = 0;
+        aiGeneratedQuestions.forEach((q, i) => {
+            if (aiTestAnswers[i] === q.correct) correct++;
+        });
+        const score = Math.round((correct / aiGeneratedQuestions.length) * 100);
+
+        document.getElementById('aiTestScore').textContent = score + '分';
+
+        // 显示详情
+        let detailsHtml = '<div style="margin-top: 1rem;">';
+        aiGeneratedQuestions.forEach((q, i) => {
+            const isCorrect = aiTestAnswers[i] === q.correct;
+            detailsHtml += `
+                <div style="margin-bottom: 0.75rem; padding: 0.5rem; background: ${isCorrect ? '#f0fdf4' : '#fef2f2'}; border-radius: 4px;" border-left: 3px solid ${isCorrect ? '#10b981' : '#ef4444'};>
+                    <div style="font-weight: 600; margin-bottom: 0.25rem;">问题 ${i+1}: ${isCorrect ? '✅' : '❌'}</div>
+                    <div style="font-size: 0.875rem; margin-bottom: 0.25rem;">${q.question}</div>
+                    <div style="font-size: 0.75rem; color: var(--text-light);">
+                        你的答案: ${aiTestAnswers[i] >= 0 ? String.fromCharCode(65 + aiTestAnswers[i]) + '. ' + q.options[aiTestAnswers[i]] : '未回答'}<br>
+                        正确答案: ${String.fromCharCode(65 + q.correct)}. ${q.options[q.correct]}
+                    </div>
+                </div>
+            `;
+        });
+        detailsHtml += '</div>';
+
+        document.getElementById('aiTestResultDetails').innerHTML = detailsHtml;
+        document.getElementById('aiTestContent').style.display = 'none';
+        document.getElementById('aiTestResult').style.display = 'block';
+        document.getElementById('aiTestActions').innerHTML = `
+            <button class="modal-btn secondary" onclick="closeAiTestModal()">关闭</button>
+            <button class="modal-btn primary" onclick="showSaveModal(${score})">保存结果</button>
+        `;
+    }
+
+    function closeAiTestModal() {
+        document.getElementById('aiTestModal').classList.remove('active');
+    }
+
+    // TTS 语音播放功能
+    function toggleTTS() {
+        const btn = document.getElementById('ttsBtn');
+        if (isSpeaking) {
+            stopTTS(false);
+        } else {
+            startTTS();
+        }
+    }
+
+    function startTTS() {
+        if (!currentDoc || docPages.length === 0) {
+            showToast('请先上传文档', 'error');
+            return;
+        }
+
+        const btn = document.getElementById('ttsBtn');
+        const text = docPages[currentPage - 1];
+        const cleanText = text.replace(/[#*`]/g, '').replace(/\n+/g, ' ');
+
+        ttsUtterance = new SpeechSynthesisUtterance(cleanText);
+        ttsUtterance.lang = 'zh-CN';
+        ttsUtterance.rate = 0.9;
+
+        ttsUtterance.onstart = () => {
+            isSpeaking = true;
+            btn.innerHTML = '⏹️ 停止';
+            btn.classList.add('active');
+        };
+
+        ttsUtterance.onend = () => {
+            isSpeaking = false;
+            btn.innerHTML = '🔊 朗读';
+            btn.classList.remove('active');
+            ttsUtterance = null;
+        };
+
+        ttsUtterance.onerror = (e) => {
+            if (e.error !== 'canceled' && e.error !== 'interrupted') {
+                console.error('TTS Error:', e);
+                showToast('语音播放失败', 'error');
+            }
+            isSpeaking = false;
+            btn.innerHTML = '🔊 朗读';
+            btn.classList.remove('active');
+            ttsUtterance = null;
+        };
+
+        window.speechSynthesis.speak(ttsUtterance);
+    }
+
+    function stopTTS(userInitiated = true) {
+        if (window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+        }
+        isSpeaking = false;
+        const btn = document.getElementById('ttsBtn');
+        btn.innerHTML = '🔊 朗读';
+        btn.classList.remove('active');
+        ttsUtterance = null;
+    }
+
+    // 计时功能 - 每页独立设置
+    function startReadingTimer() {
+        // 如果已经在计时，先停止
+        if (readingTimer) {
+            clearInterval(readingTimer);
+        }
+
+        // 如果是全新开始（不是暂停后继续），重置时间
+        if (readingDuration === 0) {
+            hasPromptedForCurrentPage = false;
+        }
+
+        readingStartTime = Date.now() - readingDuration;
+        const recommendedTime = pageRecommendedTimes[currentPage - 1] || 60;
+
+        readingTimer = setInterval(() => {
+            readingDuration = Date.now() - readingStartTime;
+            updateTimer();
+
+            // 检查是否到达建议阅读时间
+            const elapsedSeconds = Math.floor(readingDuration / 1000);
+            if (!hasPromptedForCurrentPage && elapsedSeconds >= recommendedTime) {
+                triggerTimeUpPrompt(elapsedSeconds, recommendedTime);
+            }
+        }, 1000);
+
+        document.getElementById('startTimerBtn').disabled = true;
+        document.getElementById('stopTimerBtn').disabled = false;
+        isTimerRunning = true;
+        showToast('开始第' + currentPage + '页计时', 'info');
+    }
+
+    // 到达建议时间提示
+    function triggerTimeUpPrompt(currentTime, suggestedTime) {
+        if (hasPromptedForCurrentPage) return; // 已经提示过，不再提示
+        hasPromptedForCurrentPage = true;
+
+        // 暂停计时器但保留时间
+        if (readingTimer) {
+            clearInterval(readingTimer);
+            readingTimer = null;
+        }
+
+        document.getElementById('suggestedTime').textContent = suggestedTime;
+        document.getElementById('currentReadTime').textContent = currentTime;
+        document.getElementById('timeoutModal').classList.add('active');
+    }
+
+    // 继续阅读（关闭提示并恢复计时）
+    function continueReading() {
+        document.getElementById('timeoutModal').classList.remove('active');
+        // 恢复计时（不重置时间，继续累计）
+        if (!readingTimer) {
+            readingStartTime = Date.now() - readingDuration;
+            const recommendedTime = pageRecommendedTimes[currentPage - 1] || 60;
+
+            readingTimer = setInterval(() => {
+                readingDuration = Date.now() - readingStartTime;
+                updateTimer();
+
+                // 不再重复提示，因为hasPromptedForCurrentPage已经为true
+            }, 1000);
+        }
+    }
+
+    // 从超时提示开始测试（生成AI测试题）
+    function startTestFromTimeout() {
+        document.getElementById('timeoutModal').classList.remove('active');
+        // 停止计时但不重置
+        if (readingTimer) {
+            clearInterval(readingTimer);
+            readingTimer = null;
+        }
+        document.getElementById('startTimerBtn').disabled = false;
+        document.getElementById('stopTimerBtn').disabled = true;
+
+        // 直接生成AI测试题（新流程）
+        generateTestForCurrentPageWithCallback();
+    }
+
+    // 本段结束按钮 - 直接生成AI测试题
+    function stopReadingTimer() {
+        if (!readingTimer && readingDuration === 0) {
+            showToast('尚未开始计时', 'error');
+            return;
+        }
+
+        // 停止计时
+        if (readingTimer) {
+            clearInterval(readingTimer);
+            readingTimer = null;
+        }
+        document.getElementById('startTimerBtn').disabled = false;
+        document.getElementById('stopTimerBtn').disabled = true;
+
+        // 直接生成AI测试题（不再显示手动测试弹窗）
+        generateTestForCurrentPageWithCallback();
+    }
+
+    // 生成AI测试题并带导航回调
+    async function generateTestForCurrentPageWithCallback() {
+        if (!currentDoc || docPages.length === 0) {
+            showToast('请先上传文档并选择页面', 'error');
+            return;
+        }
+
+        const apiKey = document.getElementById('chatApiKey').value.trim();
+        if (!apiKey) {
+            showToast('请先设置 API Key', 'error');
+            return;
+        }
+
+        const currentContent = docPages[currentPage - 1];
+        if (!currentContent || currentContent.trim().length < 50) {
+            showToast('当前页面内容太少，无法生成测试题', 'error');
+            // 内容太少时直接翻页或结束
+            handlePageComplete();
+            return;
+        }
+
+        // 显示弹窗和加载状态
+        document.getElementById('aiTestModal').classList.add('active');
+        document.getElementById('aiTestLoading').style.display = 'block';
+        document.getElementById('aiTestContent').style.display = 'none';
+        document.getElementById('aiTestResult').style.display = 'none';
+        document.getElementById('aiTestActions').style.display = 'flex';
+
+        try {
+            const response = await fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: document.getElementById('chatModel').value,
+                    messages: [
+                        {
+                            role: 'system',
+                            content: '你是一个教育专家。请根据提供的文本内容生成3道选择题，每道题有3个选项（A、B、C），并标明正确答案。输出格式必须是JSON：{"questions":[{"question":"问题","options":["选项A","选项B","选项C"],"correct":0}]}，其中correct是正确选项的索引（0、1或2）。'
+                        },
+                        {
+                            role: 'user',
+                            content: `请根据以下内容生成3道测试题：\n\n${currentContent.substring(0, 1500)}`
+                        }
+                    ],
+                    apiKey: apiKey,
+                    max_tokens: 1000,
+                    temperature: 0.3
+                })
+            });
+
+            if (!response.ok) throw new Error('生成失败');
+
+            const data = await response.json();
+            let content = data.choices?.[0]?.message?.content || '';
+
+            // 提取JSON
+            let jsonMatch = content.match(/\{[\s\S]*\}/);
+            if (!jsonMatch) {
+                content = content.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+                jsonMatch = content.match(/\{[\s\S]*\}/);
+            }
+
+            if (!jsonMatch) throw new Error('无法解析生成的题目格式');
+
+            const parsed = JSON.parse(jsonMatch[0]);
+            aiGeneratedQuestions = parsed.questions || [];
+
+            if (aiGeneratedQuestions.length === 0) throw new Error('未生成有效题目');
+
+            // 修改提交按钮行为，添加自动翻页逻辑
+            renderAiTestQuestionsWithNavigation();
+
+        } catch (error) {
+            console.error('Generate Test Error:', error);
+            document.getElementById('aiTestContent').innerHTML = `
+                <div style="text-align: center; color: #ef4444; padding: 2rem;">
+                    <div style="font-size: 2rem; margin-bottom: 0.5rem;">❌</div>
+                    <div>生成失败：${error.message}</div>
+                    <div style="font-size: 0.75rem; margin-top: 0.5rem; color: var(--text-light);">请检查API Key和网络连接</div>
+                </div>
+                <div style="text-align: center; margin-top: 1rem;">
+                    <button class="modal-btn primary" onclick="handlePageComplete()">跳过并继续</button>
+                </div>
+            `;
+            document.getElementById('aiTestLoading').style.display = 'none';
+            document.getElementById('aiTestContent').style.display = 'block';
+        }
+    }
+
+    // 渲染AI测试题（带导航版本）
+    function renderAiTestQuestionsWithNavigation() {
+        const container = document.getElementById('aiTestContent');
+        aiTestAnswers = new Array(aiGeneratedQuestions.length).fill(-1);
+
+        container.innerHTML = aiGeneratedQuestions.map((q, i) => `
+            <div class="question-item">
+                <div class="question-header">问题 ${i + 1}: ${q.question}</div>
+                ${q.options.map((opt, j) => `
+                    <label class="answer-option" style="cursor: pointer;">
+                        <input type="radio" name="ai-answer-${i}" value="${j}"
+                               onchange="aiTestAnswers[${i}] = ${j}" style="cursor: pointer;">
+                        <span>${String.fromCharCode(65 + j)}. ${opt}</span>
+                    </label>
+                `).join('')}
+            </div>
+        `).join('');
+
+        document.getElementById('aiTestLoading').style.display = 'none';
+        document.getElementById('aiTestContent').style.display = 'block';
+
+        // 修改按钮，添加完成后的导航
+        const isLastPage = currentPage >= docPages.length;
+        document.getElementById('aiTestActions').innerHTML = `
+            <button class="modal-btn secondary" onclick="skipTestAndContinue()">跳过</button>
+            <button class="modal-btn primary" onclick="submitAiTestAndNavigate()">提交并${isLastPage ? '完成' : '继续'}</button>
+        `;
+    }
+
+    // 提交AI测试并导航
+    function submitAiTestAndNavigate() {
+        // 计算分数（复用原有逻辑）
+        let correct = 0;
+        aiGeneratedQuestions.forEach((q, i) => {
+            if (aiTestAnswers[i] === q.correct) correct++;
+        });
+        const score = Math.round((correct / aiGeneratedQuestions.length) * 100);
+
+        document.getElementById('aiTestScore').textContent = score + '分';
+
+        // 显示详情（简化版）
+        let detailsHtml = '<div style="margin-top: 1rem;">';
+        aiGeneratedQuestions.forEach((q, i) => {
+            const isCorrect = aiTestAnswers[i] === q.correct;
+            detailsHtml += `
+                <div style="margin-bottom: 0.75rem; padding: 0.5rem; background: ${isCorrect ? '#f0fdf4' : '#fef2f2'}; border-radius: 4px;“ border-left: 3px solid ${isCorrect ? '#10b981' : '#ef4444'};>
+                    <div style="font-weight: 600; margin-bottom: 0.25rem; font-size: 0.875rem;">问题 ${i+1}: ${isCorrect ? '✅' : '❌'}</div>
+                    <div style="font-size: 0.75rem; color: var(--text-light);">
+                        正确答案: ${String.fromCharCode(65 + q.correct)}. ${q.options[q.correct]}
+                    </div>
+                </div>
+            `;
+        });
+        detailsHtml += '</div>';
+
+        document.getElementById('aiTestResultDetails').innerHTML = detailsHtml;
+        document.getElementById('aiTestContent').style.display = 'none';
+        document.getElementById('aiTestResult').style.display = 'block';
+
+        // 修改按钮为继续或完成
+        const isLastPage = currentPage >= docPages.length;
+        document.getElementById('aiTestActions').innerHTML = `
+            <button class="modal-btn primary" onclick="handlePageComplete()">${isLastPage ? '完成阅读' : '进入下一页'}</button>
+        `;
+    }
+
+    // 跳过测试并继续
+    function skipTestAndContinue() {
+        closeAiTestModal();
+        handlePageComplete();
+    }
+
+    // 处理页面完成（翻页或结束）
+    function handlePageComplete() {
+        closeAiTestModal();
+
+        if (currentPage < docPages.length) {
+            // 还有下一页，自动翻页
+            currentPage++;
+            updateDocDisplay();
+            stopTTS();
+            resetTimerForNewPage(); // 这会启动新页的计时
+            showToast(`已完成第${currentPage-1}页，已进入第${currentPage}页`, 'success');
+        } else {
+            // 已经是最后一页，显示完成提示
+            showCompletionModal();
+        }
+    }
+
+    // 显示阅读完成弹窗
+    function showCompletionModal() {
+        const modal = document.createElement('div');
+        modal.className = 'modal-overlay active';
+        modal.id = 'completionModal';
+        modal.innerHTML = `
+            <div class="modal">
+                <div class="modal-title">🎉 恭喜完成阅读</div>
+                <div style="text-align: center; padding: 2rem;">
+                    <div style="font-size: 3rem; margin-bottom: 1rem;">📚✨</div>
+                    <div style="font-size: 1.125rem; font-weight: 600; margin-bottom: 0.5rem;">您已完成 "${currentDoc.name}" 的全部内容</div>
+                    <div style="font-size: 0.875rem; color: var(--text-light); margin-bottom: 1rem;">
+                        共 ${docPages.length} 页
+                    </div>
+                    <div style="background: linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 100%); padding: 1rem; border-radius: 8px; margin-bottom: 1rem;">
+                        <div style="font-size: 0.875rem; color: var(--text);">文档阅读完成！您可以：</div>
+                        <div style="font-size: 0.75rem; color: var(--text-light); margin-top: 0.5rem;">• 重新阅读以巩固记忆</div>
+                        <div style="font-size: 0.75rem; color: var(--text-light);">• 下载阅读报告保存记录</div>
+                        <div style="font-size: 0.75rem; color: var(--text-light);">• 上传新文档继续学习</div>
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: center; gap: 0.5rem;">
+                    <button class="modal-btn secondary" onclick="document.getElementById('completionModal').remove()">关闭</button>
+                    <button class="modal-btn primary" onclick="resetReadingProgress()">重新阅读</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        // 停止计时
+        if (readingTimer) {
+            clearInterval(readingTimer);
+            readingTimer = null;
+        }
+        isTimerRunning = false;
+    }
+
+    // 重置阅读进度到第一页
+    function resetReadingProgress() {
+        const modal = document.getElementById('completionModal');
+        if (modal) modal.remove();
+
+        currentPage = 1;
+        updateDocDisplay();
+        resetTimerForNewPage();
+        showToast('已重置到第一页', 'success');
+    }
+
+    function updateTimer() {
+        const hours = Math.floor(readingDuration / 3600000);
+        const minutes = Math.floor((readingDuration % 3600000) / 60000);
+        const seconds = Math.floor((readingDuration % 60000) / 1000);
+        document.getElementById('timerDisplay').textContent =
+            `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+    }
+
+    // 思维导图生成功能
+    async function generateMindmap() {
+        if (!currentDoc || docPages.length === 0) {
+            showToast('请先上传文档', 'error');
+            return;
+        }
+
+        const btn = document.getElementById('mindmapBtn');
+        const container = document.getElementById('mindmapContainer');
+        const apiKey = document.getElementById('chatApiKey').value.trim();
+
+        if (!apiKey) { showToast('请先设置 API Key', 'error'); return; }
+
+        btn.disabled = true;
+        btn.innerHTML = '⏳ 生成中...';
+        container.innerHTML = '<div class="mindmap-placeholder"><div class="loading-spinner" style="width: 32px; height: 32px;"></div><div style="margin-top: 0.75rem; font-size: 0.875rem;">AI正在分析文档结构...</div></div>';
+
+        try {
+            const fullContent = currentDoc.pages.join('\n\n').substring(0, 4000);
+
+            const response = await fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: document.getElementById('chatModel').value,
+                    messages: [
+                        {
+                            role: 'system',
+                            content: '你是一个专业的思维导图生成助手。请将用户提供的文档内容转换为Markdown格式的思维导图。使用 # 表示中心主题，## 表示主要分支，### 表示子分支，#### 表示更细的节点。只输出Markdown内容，不要有任何解释文字。确保结构清晰、层次分明。'
+                        },
+                        {
+                            role: 'user',
+                            content: `请将以下文档转换为思维导图Markdown格式：\n\n${fullContent}`
+                        }
+                    ],
+                    apiKey: apiKey,
+                    max_tokens: 2000,
+                    temperature: 0.3
+                })
+            });
+
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.message || '生成失败');
+            }
+
+            const data = await response.json();
+            let mindmapMarkdown = data.choices?.[0]?.message?.content || '';
+
+            mindmapMarkdown = mindmapMarkdown.replace(/```markdown\n?/g, '').replace(/```\n?/g, '').trim();
+
+            if (!mindmapMarkdown || mindmapMarkdown.length < 10) {
+                throw new Error('生成的内容为空');
+            }
+
+            await renderMindmap(mindmapMarkdown);
+
+            document.getElementById('downloadMindmapBtn').style.display = 'inline-block';
+            showToast('思维导图生成成功！', 'success');
+
+        } catch (error) {
+            console.error('Mindmap Error:', error);
+            container.innerHTML = `
+                    <div class="mindmap-placeholder">
+                        <div style="color: #ef4444; font-size: 2rem;">❌</div>
+                        <div style="margin-top: 0.5rem; font-size: 0.875rem;">生成失败：${error.message}</div>
+                        <div style="margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-light);">请检查API Key和模型设置</div>
+                    </div>
+                `;
+            showToast('思维导图生成失败：' + error.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '✨ 生成';
+        }
+    }
+
+    async function renderMindmap(markdown) {
+        const container = document.getElementById('mindmapContainer');
+        container.innerHTML = '<svg id="mindmapSvg" style="width: 100%; height: 100%; min-height: 350px;"></svg>';
+
+        try {
+            if (!window.markmap) {
+                throw new Error('思维导图库未加载完成，请刷新页面重试');
+            }
+
+            const { Transformer, Markmap } = window.markmap;
+
+            const transformer = new Transformer();
+            const { root } = transformer.transform(markdown);
+
+            if (!root) {
+                throw new Error('无法解析思维导图数据');
+            }
+
+            const svg = document.getElementById('mindmapSvg');
+
+            const mm = Markmap.create(svg, {
+                autoFit: true,
+                fitRatio: 0.8,
+                maxWidth: 250,
+                duration: 300,
+                style: (id) => `${id} { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-size: 14px; }`
+            }, root);
+
+            currentMindmapMM = mm;
+
+            setTimeout(() => {
+                try {
+                    mm.fit();
+                } catch (e) {
+                    console.warn('Fit error:', e);
+                }
+            }, 200);
+
+        } catch (error) {
+            console.error('Render Error:', error);
+            container.innerHTML = `
+                    <div class="mindmap-placeholder">
+                        <div style="color: #ef4444;">渲染失败：${error.message}</div>
+                        <div style="font-size: 0.75rem; margin-top: 0.5rem; color: var(--text-light);">请检查控制台获取详细信息</div>
+                    </div>
+                `;
+            throw error;
+        }
+    }
+
+    async function downloadMindmap() {
+        if (!currentMindmapMM) {
+            showToast('请先生成思维导图', 'error');
+            return;
+        }
+
+        try {
+            const container = document.getElementById('mindmapContainer');
+
+            const canvas = await html2canvas(container, {
+                backgroundColor: '#fafafa',
+                scale: 2,
+                useCORS: true,
+                allowTaint: true
+            });
+
+            const link = document.createElement('a');
+            const docName = currentDoc ? currentDoc.name.replace(/\.[^/.]+$/, '') : '未命名';
+            link.download = `思维导图_${docName}_${new Date().toISOString().slice(0,10)}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+
+            showToast('思维导图已下载', 'success');
+        } catch (error) {
+            console.error('Download Error:', error);
+            showToast('下载失败：' + error.message, 'error');
+        }
+    }
+
+    // 测试设置功能
+    function openTestConfig() {
+        const container = document.getElementById('questionsContainer');
+        container.innerHTML = testConfig.map((q, i) => `
+                <div class="question-item">
+                    <div class="question-header">问题 ${i + 1}</div>
+                    <input type="text" class="form-input" placeholder="输入问题..."
+                           value="${q.question}" onchange="testConfig[${i}].question = this.value" style="margin-bottom: 0.5rem; width: 100%;">
+                    ${q.answers.map((a, j) => `
+                        <div class="answer-option">
+                            <input type="radio" name="correct-${i}" class="correct-radio"
+                                   ${q.correct === j ? 'checked' : ''} onchange="testConfig[${i}].correct = ${j}">
+                            <input type="text" placeholder="选项 ${j + 1}"
+                                   value="${a}" onchange="testConfig[${i}].answers[${j}] = this.value">
+                        </div>
+                    `).join('')}
+                </div>
+            `).join('');
+        document.getElementById('testConfigModal').classList.add('active');
+    }
+
+    function closeTestConfig() { document.getElementById('testConfigModal').classList.remove('active'); }
+
+    function saveTestConfig() {
+        localStorage.setItem('test_config', JSON.stringify(testConfig));
+        closeTestConfig();
+        showToast('测试设置已保存', 'success');
+    }
+
+    function renderTestQuestions() {
+        const container = document.getElementById('testQuestions');
+        const saved = localStorage.getItem('test_config');
+        if (saved) testConfig = JSON.parse(saved);
+        currentTestAnswers = new Array(5).fill(-1);
+
+        container.innerHTML = `
+                <div style="background: #f0f9ff; padding: 0.75rem; border-radius: 6px; margin-bottom: 0.75rem; border-left: 3px solid var(--primary); font-size: 0.875rem;">
+                    <strong>📖 阅读完成！</strong> 你已经完成阅读，让我们开始测试。
+                </div>
+                ${testConfig.map((q, i) => q.question ? `
+                    <div class="question-item">
+                        <div class="question-header">问题 ${i + 1}: ${q.question}</div>
+                        ${q.answers.map((a, j) => `
+                            <label class="answer-option" style="cursor: pointer;">
+                                <input type="radio" name="answer-${i}" value="${j}"
+                                       onchange="currentTestAnswers[${i}] = ${j}" style="cursor: pointer;">
+                                <span>${a || `选项 ${j + 1}`}</span>
+                            </label>
+                        `).join('')}
+                    </div>
+                ` : '').filter(Boolean).join('') || '<div style="text-align: center; color: var(--text-light); padding: 1.5rem;">请先设置测试问题</div>'}`;
+        document.getElementById('testResult').style.display = 'none';
+        document.getElementById('testActions').style.display = 'flex';
+    }
+
+    function closeTestModal() { document.getElementById('testModal').classList.remove('active'); }
+
+    function submitTest() {
+        let correct = 0, total = 0;
+        testConfig.forEach((q, i) => {
+            if (q.question) {
+                total++;
+                if (currentTestAnswers[i] === q.correct) correct++;
+            }
+        });
+        const score = total > 0 ? Math.round((correct / total) * 100) : 0;
+
+        document.getElementById('scoreDisplay').textContent = score + '分';
+        document.getElementById('testQuestions').style.display = 'none';
+        document.getElementById('testResult').style.display = 'block';
+        document.getElementById('testActions').innerHTML = `
+                <button class="modal-btn secondary" onclick="closeTestModal()">关闭</button>
+                <button class="modal-btn primary" onclick="showSaveModal(${score})">保存结果</button>
+            `;
+    }
+
+    function showSaveModal(score) {
+        closeTestModal();
+        closeAiTestModal(); // 确保AI测试弹窗也关闭
+        document.getElementById('resultDocName').textContent = currentDoc ? currentDoc.name : '未命名文档';
+        document.getElementById('resultDuration').textContent = document.getElementById('timerDisplay').textContent;
+        document.getElementById('resultScore').textContent = score + '分';
+        document.getElementById('saveResultModal').classList.add('active');
+    }
+
+    function closeSaveModal() { document.getElementById('saveResultModal').classList.remove('active'); }
+
+    function downloadResult() {
+        const userName = document.getElementById('userName').value.trim() || '匿名用户';
+        const docName = currentDoc ? currentDoc.name : '未命名文档';
+        const duration = document.getElementById('timerDisplay').textContent;
+        const score = document.getElementById('resultScore').textContent;
+        const date = new Date().toLocaleString('zh-CN');
+
+        const content = `阅读测试报告\n==================\n用户名: ${userName}\n文档名称: ${docName}\n阅读时长: ${duration}\n测试得分: ${score}\n测试时间: ${date}\n==================`.trim();
+
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `阅读报告_${userName}_${new Date().toISOString().slice(0,10)}.txt`;
+        a.click();
+        URL.revokeObjectURL(url);
+
+        showToast('报告已下载', 'success');
+        closeSaveModal();
+    }
+
+    // 对话功能
+    async function sendMessage() {
+        const input = document.getElementById('chatInput');
+        const message = input.value.trim();
+        if (!message) return;
+
+        const apiKey = document.getElementById('chatApiKey').value.trim();
+        if (!apiKey) { showToast('请先设置 API Key', 'error'); return; }
+
+        const selectedDocs = [];
+        document.querySelectorAll('#docCheckboxList input:checked').forEach(cb => {
+            const idx = parseInt(cb.value);
+            if (uploadedDocs[idx]) selectedDocs.push(uploadedDocs[idx]);
+        });
+
+        addMessage(message, 'user');
+        input.value = '';
+
+        let context = '';
+        if (selectedDocs.length > 0) {
+            context = '基于以下文档内容回答：\n\n';
+            selectedDocs.forEach(doc => {
+                context += `【${doc.name}】\n${doc.pages.join('\n\n')}\n\n`;
+            });
+            context += '---\n用户问题：';
+        }
+
+        const fullMessage = context + message;
+        const loadingId = addLoadingMessage();
+
+        try {
+            const response = await fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    model: document.getElementById('chatModel').value,
+                    messages: [
+                        { role: 'system', content: '你是一个有帮助的AI助手。' },
+                        { role: 'user', content: fullMessage }
+                    ],
+                    apiKey: apiKey
+                })
+            });
+
+            removeMessage(loadingId);
+            if (!response.ok) throw new Error('请求失败');
+
+            const data = await response.json();
+            const reply = data.choices?.[0]?.message?.content || '抱歉，我没有理解您的问题。';
+            addMessage(reply, 'assistant');
+
+        } catch (error) {
+            removeMessage(loadingId);
+            addMessage('抱歉，发生了错误：' + error.message, 'assistant');
+        }
+    }
+
+    function addMessage(content, role) {
+        const container = document.getElementById('chatMessages');
+        const div = document.createElement('div');
+        div.className = `message ${role}`;
+        const time = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        div.innerHTML = `<div>${escapeHtml(content)}</div><div class="message-time">${time}</div>`;
+        container.appendChild(div);
+        container.scrollTop = container.scrollHeight;
+    }
+
+    function addLoadingMessage() {
+        const container = document.getElementById('chatMessages');
+        const id = 'loading-' + Date.now();
+        const div = document.createElement('div');
+        div.id = id;
+        div.className = 'message assistant';
+        div.innerHTML = '<div class="typing-indicator"><span></span><span></span><span></span></div>';
+        container.appendChild(div);
+        container.scrollTop = container.scrollHeight;
+        return id;
+    }
+
+    function removeMessage(id) {
+        const el = document.getElementById(id);
+        if (el) el.remove();
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // 图片生成
+    async function generateImage() {
+        const prompt = document.getElementById('imagePrompt').value.trim();
+        const apiKey = document.getElementById('chatApiKey').value.trim();
+        const model = document.getElementById('imageModel').value;
+        const btn = document.getElementById('imageGenBtn');
+        const resultDiv = document.getElementById('imageResult');
+        const statusDiv = document.getElementById('imageTaskStatus');
+
+        if (!prompt) { showToast('请输入图片描述', 'error'); return; }
+        if (!apiKey) { showToast('请先设置 API Key', 'error'); return; }
+
+        btn.disabled = true;
+        btn.innerHTML = '<span>⏳</span><span>生成中...</span>';
+        resultDiv.innerHTML = '<div class="loading-spinner"></div>';
+        resultDiv.classList.remove('has-content');
+        statusDiv.innerHTML = '';
+
+        const requestBody = {
+            type: 'image',
+            model: model,
+            input: { prompt: prompt },
+            parameters: { size: model.startsWith('wan2.6') ? '1280*1280' : '1024*1024', prompt_extend: true, watermark: false },
+            apiKey: apiKey,
+            workspaceId: 'ws-10v0xnu0khda2ovi'
+        };
+
+        try {
+            const response = await fetch('/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(requestBody)
+            });
+
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || data.error || `HTTP ${response.status}`);
+
+            let imageUrl = null;
+            if (data.output?.task_id) {
+                currentImageTask = data.output.task_id;
+                resultDiv.innerHTML = `
+                        <div class="result-placeholder" style="padding: 1.5rem;">
+                            <div style="font-size: 2.5rem; margin-bottom: 0.5rem;">🖼️</div>
+                            <div style="font-weight: 600; font-size: 0.875rem; margin-bottom: 0.5rem;">任务已提交</div>
+                            <div style="font-size: 0.75rem; color: #64748b; margin-bottom: 0.5rem;">${currentImageTask}</div>
+                            <button class="query-btn" onclick="queryImageResult('${currentImageTask}')">查询结果</button>
+                        </div>
+                    `;
+                statusDiv.innerHTML = `<div class="task-status"><span>⏳</span><span>请查询结果</span></div>`;
+                showToast('图片任务已创建', 'success');
+                return;
+            }
+
+            if (data.output?.choices?.[0]?.message?.content) {
+                const content = data.output.choices[0].message.content;
+                const imageContent = content.find(c => c.type === 'image' || c.image);
+                if (imageContent?.image) imageUrl = imageContent.image;
+            }
+            if (!imageUrl && data.output?.results?.[0]?.url) imageUrl = data.output.results[0].url;
+
+            if (imageUrl) {
+                resultDiv.innerHTML = `
+                        <img src="${imageUrl}" class="result-image" alt="生成的图片">
+                        <div style="margin-top: 0.5rem;">
+                            <a href="${imageUrl}" target="_blank" download style="display: inline-block; padding: 0.375rem 0.75rem; background: var(--primary); color: white; text-decoration: none; border-radius: 4px; font-size: 0.75rem;">📥 下载</a>
+                        </div>
+                    `;
+                resultDiv.classList.add('has-content');
+                statusDiv.innerHTML = '<div class="task-status" style="background: #d1fae5; color: #059669;"><span>✅</span><span>完成</span></div>';
+                showToast('图片生成成功！', 'success');
+            } else {
+                throw new Error('未获取到图片链接');
+            }
+        } catch (error) {
+            resultDiv.innerHTML = `<div class="result-placeholder"><div style="color: #ef4444; font-size: 0.875rem;">❌ ${error.message}</div></div>`;
+            showToast('生成失败：' + error.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<span>✨</span><span>生成图片</span>';
+        }
+    }
+
+    async function queryImageResult(taskId) {
+        const apiKey = document.getElementById('chatApiKey').value.trim();
+        const resultDiv = document.getElementById('imageResult');
+        const statusDiv = document.getElementById('imageTaskStatus');
+
+        resultDiv.innerHTML = '<div class="loading-spinner"></div>';
+
+        try {
+            const response = await fetch(`/tasks/${taskId}?api_key=${encodeURIComponent(apiKey)}`);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || '查询失败');
+
+            const status = data.output?.task_status;
+            if (status === 'SUCCEEDED') {
+                const imageUrl = data.output.results?.[0]?.url;
+                if (imageUrl) {
+                    resultDiv.innerHTML = `
+                            <img src="${imageUrl}" class="result-image" alt="生成的图片">
+                            <div style="margin-top: 0.5rem;"><a href="${imageUrl}" target="_blank" download style="display: inline-block; padding: 0.375rem 0.75rem; background: var(--primary); color: white; text-decoration: none; border-radius: 4px; font-size: 0.75rem;">📥 下载</a></div>
+                        `;
+                    resultDiv.classList.add('has-content');
+                    statusDiv.innerHTML = '<div class="task-status" style="background: #d1fae5; color: #059669;"><span>✅</span><span>完成</span></div>';
+                    showToast('图片生成成功！', 'success');
+                }
+            } else if (status === 'FAILED') {
+                throw new Error(data.output.message || '生成失败');
+            } else {
+                resultDiv.innerHTML = `<div class="result-placeholder"><div>状态: ${status}</div><div style="font-size: 0.75rem; margin-top: 0.5rem;">请稍后再查询</div></div>`;
+                statusDiv.innerHTML = `<div class="task-status"><span>⏳</span><span>${status}</span></div>`;
+            }
+        } catch (error) {
+            resultDiv.innerHTML = `<div class="result-placeholder"><div style="color: #ef4444;">❌ ${error.message}</div></div>`;
+            showToast('查询失败', 'error');
+        }
+    }
+
+    // 视频生成
+    async function generateVideo() {
+        const prompt = document.getElementById('videoPrompt').value.trim();
+        const apiKey = document.getElementById('chatApiKey').value.trim();
+        const model = document.getElementById('videoModel').value;
+        const btn = document.getElementById('videoGenBtn');
+        const resultDiv = document.getElementById('videoResult');
+        const statusDiv = document.getElementById('videoTaskStatus');
+        const querySection = document.getElementById('videoQuerySection');
+
+        if (!prompt) { showToast('请输入视频描述', 'error'); return; }
+        if (!apiKey) { showToast('请先设置 API Key', 'error'); return; }
+
+        btn.disabled = true;
+        btn.innerHTML = '<span>⏳</span><span>提交中...</span>';
+        resultDiv.innerHTML = '<div class="loading-spinner"></div>';
+        resultDiv.classList.remove('has-content');
+        statusDiv.innerHTML = '';
+        querySection.style.display = 'none';
+
+        const requestBody = {
+            type: 'video',
+            model: model,
+            input: { prompt: prompt },
+            parameters: { size: '480*832', duration: 5, prompt_extend: true, watermark: false, seed: Math.floor(Math.random() * 100000) },
+            apiKey: apiKey,
+            workspaceId: 'ws-10v0xnu0khda2ovi'
+        };
+
+        try {
+            const response = await fetch('/generate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(requestBody)
+            });
+
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || '提交失败');
+
+            if (data.output?.task_id) {
+                currentVideoTask = data.output.task_id;
+                document.getElementById('currentTaskId').textContent = currentVideoTask;
+                querySection.style.display = 'block';
+                resultDiv.innerHTML = `<div class="result-placeholder" style="padding: 1.5rem;"><div style="font-size: 2rem; margin-bottom: 0.5rem;">🎬</div><div style="font-weight: 600; font-size: 0.875rem;">任务已提交</div><div style="font-size: 0.75rem; color: #64748b; margin-top: 0.25rem;">${currentVideoTask}</div></div>`;
+                statusDiv.innerHTML = '<div class="task-status"><span>⏳</span><span>等待生成...</span></div>';
+                showToast('视频任务已创建', 'success');
+            } else {
+                throw new Error('未返回任务ID');
+            }
+        } catch (error) {
+            resultDiv.innerHTML = `<div class="result-placeholder"><div style="color: #ef4444; font-size: 0.875rem;">❌ ${error.message}</div></div>`;
+            showToast('提交失败：' + error.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<span>🎥</span><span>生成视频</span>';
+        }
+    }
+
+    async function requeryCurrentTask() {
+        if (!currentVideoTask) { showToast('没有当前任务', 'error'); return; }
+        await queryVideoResult(currentVideoTask);
+    }
+
+    async function queryManualTask() {
+        const taskId = document.getElementById('manualTaskId').value.trim();
+        if (!taskId) { showToast('请输入任务ID', 'error'); return; }
+        await queryVideoResult(taskId);
+    }
+
+    async function queryVideoResult(taskId) {
+        const apiKey = document.getElementById('chatApiKey').value.trim();
+        const resultDiv = document.getElementById('videoResult');
+        const statusDiv = document.getElementById('videoTaskStatus');
+
+        resultDiv.innerHTML = '<div class="loading-spinner"></div>';
+
+        try {
+            const response = await fetch(`/tasks/${taskId}?api_key=${encodeURIComponent(apiKey)}`);
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || '查询失败');
+
+            const status = data.output?.task_status;
+            if (status === 'SUCCEEDED') {
+                const videoUrl = data.output.video_url || data.output.results?.[0]?.url;
+                if (videoUrl) {
+                    resultDiv.innerHTML = `<video controls class="result-video"><source src="${videoUrl}" type="video/mp4"></video><div style="margin-top: 0.5rem;"><a href="${videoUrl}" target="_blank" download style="display: inline-block; padding: 0.375rem 0.75rem; background: var(--primary); color: white; text-decoration: none; border-radius: 4px; font-size: 0.75rem;">📥 下载</a></div>`;
+                    resultDiv.classList.add('has-content');
+                    statusDiv.innerHTML = '<div class="task-status" style="background: #d1fae5; color: #059669;"><span>✅</span><span>完成</span></div>';
+                    showToast('视频生成成功！', 'success');
+                }
+            } else if (status === 'FAILED') {
+                throw new Error(data.output.message || '生成失败');
+            } else {
+                resultDiv.innerHTML = `<div class="result-placeholder"><div>状态: ${status}</div></div>`;
+                statusDiv.innerHTML = `<div class="task-status"><span>⏳</span><span>${status}</span></div>`;
+            }
+        } catch (error) {
+            resultDiv.innerHTML = `<div class="result-placeholder"><div style="color: #ef4444;">❌ ${error.message}</div></div>`;
+            showToast('查询失败', 'error');
+        }
+    }
+
+    function updateImageHint() {
+        const model = document.getElementById('imageModel').value;
+        const hint = document.getElementById('imageHint');
+        if (model.startsWith('wan2.6')) hint.textContent = '万相2.6 - 同步调用，最小分辨率 1280*1280';
+        else if (model.startsWith('wan2.2')) hint.textContent = '万相2.2 - 速度提升50%，分辨率 1024*1024';
+        else if (model.startsWith('qwen-image')) hint.textContent = 'Qwen-Image - 通义万相系列，分辨率 1024*1024';
+        else hint.textContent = '同步调用，立即返回结果';
+    }
+
+    function showToast(message, type = 'info') {
+        const toast = document.getElementById('toast');
+        const icon = document.getElementById('toastIcon');
+        const msg = document.getElementById('toastMessage');
+        const icons = { success: '✅', error: '❌', info: 'ℹ️' };
+        toast.className = `toast ${type}`;
+        icon.textContent = icons[type];
+        msg.textContent = message;
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    // 拖拽上传
+    const uploadArea = document.getElementById('uploadArea');
+    uploadArea.addEventListener('dragover', (e) => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+    uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+    uploadArea.addEventListener('drop', (e) => {
+        e.preventDefault();
+        uploadArea.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) {
+            const input = document.getElementById('fileInput');
+            input.files = e.dataTransfer.files;
+            handleFileUpload({ target: input });
+        }
+    });
+
+    document.getElementById('chatInput').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+</script>
+</body>
+</html>
